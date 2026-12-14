@@ -11,11 +11,13 @@ package io.element.android.features.messages.impl.messagecomposer
 import androidx.compose.runtime.Stable
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.emoji.api.picker.EmojiPickerState
+import io.element.android.libraries.matrix.api.imagepacks.ImagePack
 import io.element.android.libraries.textcomposer.mentions.ResolvedSuggestion
 import io.element.android.libraries.textcomposer.model.MessageComposerMode
 import io.element.android.libraries.textcomposer.model.TextEditorState
 import io.element.android.wysiwyg.display.TextDisplay
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 
 @Stable
 data class MessageComposerState(
@@ -32,6 +34,9 @@ data class MessageComposerState(
     val resolveAtRoomMentionDisplay: () -> TextDisplay,
     val slashCommandAction: AsyncAction<Unit>,
     val eventSink: (MessageComposerEvent) -> Unit,
+    /** The sticker packs (MSC2545 image packs) usable in the room. The attachment menu offers stickers only if there are some. */
+    val stickerPacks: ImmutableList<ImagePack> = persistentListOf(),
+    val showStickerPicker: Boolean = false,
 )
 
 sealed interface ComposerEmojiPickerState {

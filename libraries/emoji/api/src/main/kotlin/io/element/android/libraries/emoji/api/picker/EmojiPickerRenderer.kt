@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import io.element.android.emojibasebindings.Emoji
+import io.element.android.libraries.emoji.api.custom.CustomEmoji
 import kotlinx.collections.immutable.ImmutableSet
 
 /**
@@ -29,6 +30,8 @@ interface EmojiPickerRenderer {
      * @param modifier layout modifier for the picker container.
      * @param onBackspace when supplied, the picker shows a backspace key that invokes it, allowing a picker standing in for the keyboard to delete as well.
      * @param contentDescription accessibility label for each emoji cell.
+     * @param onSelectCustomEmoji invoked when the user taps a custom emoji. Custom emojis are selected when their
+     * [CustomEmoji.url] is in [selectedEmojis].
      */
     @Composable
     fun Render(
@@ -38,6 +41,7 @@ interface EmojiPickerRenderer {
         modifier: Modifier = Modifier,
         onBackspace: (() -> Unit)? = null,
         contentDescription: @Composable (Emoji, Boolean) -> String = { emoji, _ -> emoji.unicode },
+        onSelectCustomEmoji: (CustomEmoji) -> Unit = {},
     )
 }
 
@@ -50,5 +54,6 @@ object NoOpEmojiPickerRenderer : EmojiPickerRenderer {
         modifier: Modifier,
         onBackspace: (() -> Unit)?,
         contentDescription: @Composable (Emoji, Boolean) -> String,
+        onSelectCustomEmoji: (CustomEmoji) -> Unit,
     ) = Unit
 }

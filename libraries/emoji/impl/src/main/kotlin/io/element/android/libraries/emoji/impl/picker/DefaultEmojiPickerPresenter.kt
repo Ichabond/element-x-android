@@ -26,6 +26,8 @@ import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.designsystem.theme.components.IconSource
 import io.element.android.libraries.designsystem.theme.components.SearchBarResultState
 import io.element.android.libraries.di.SessionScope
+import io.element.android.libraries.emoji.api.custom.CustomEmoji
+import io.element.android.libraries.emoji.api.custom.GetCustomEmojiPacks
 import io.element.android.libraries.emoji.api.picker.EmojiPickerPresenter
 import io.element.android.libraries.emoji.api.picker.EmojiPickerState
 import io.element.android.libraries.emoji.api.recentemojis.GetRecentEmojis
@@ -43,12 +45,13 @@ import kotlin.time.Duration.Companion.milliseconds
 class DefaultEmojiPickerPresenter(
     private val emojibaseProvider: EmojibaseProvider,
     @Assisted private val getRecentEmojis: GetRecentEmojis,
+    @Assisted private val getCustomEmojiPacks: GetCustomEmojiPacks,
     private val coroutineDispatchers: CoroutineDispatchers,
 ) : EmojiPickerPresenter {
     @AssistedFactory
     @ContributesBinding(SessionScope::class)
     interface Factory : EmojiPickerPresenter.Factory {
-        override fun create(getRecentEmojis: GetRecentEmojis): DefaultEmojiPickerPresenter
+        override fun create(getRecentEmojis: GetRecentEmojis, getCustomEmojiPacks: GetCustomEmojiPacks): DefaultEmojiPickerPresenter
     }
 
     @Composable
@@ -56,12 +59,15 @@ class DefaultEmojiPickerPresenter(
         val queryState = rememberTextFieldState()
         var isSearchActive by remember { mutableStateOf(false) }
         var emojiResults by remember { mutableStateOf<SearchBarResultState<ImmutableList<Emoji>>>(SearchBarResultState.Initial) }
+        var customEmojiResults by remember { mutableStateOf<ImmutableList<CustomEmoji>>(persistentListOf()) }
 
         val data by produceState(EmojiPickerData.Empty) {
             val storeDeferred = async { emojibaseProvider.getStore() }
             val recentsDeferred = async { getRecentEmojis().getOrNull() ?: persistentListOf() }
+            val customPacksDeferred = async { getCustomEmojiPacks().getOrNull() ?: persistentListOf() }
             val store = storeDeferred.await()
             val recentEmojiUnicodes = recentsDeferred.await()
+            val customPacks = customPacksDeferred.await().filter { it.emojis.isNotEmpty() }
             value = withContext(coroutineDispatchers.computation) {
                 val baseCategories = store.categories.map { (category, emojis) ->
                     EmojiCategory(
@@ -73,19 +79,24 @@ class DefaultEmojiPickerPresenter(
                 val recentEmojis = recentEmojiUnicodes
                     .mapNotNull { unicode -> store.allEmojis.find { it.unicode == unicode } }
                     .toImmutableList()
-                val categories = if (recentEmojis.isEmpty()) {
-                    baseCategories.toImmutableList()
+                val recentCategories = if (recentEmojis.isEmpty()) {
+                    emptyList()
                 } else {
-                    val recentCategory = EmojiCategory(
-                        titleId = R.string.emoji_picker_category_recent,
-                        icon = IconSource.Resource(io.element.android.compound.R.drawable.ic_compound_history),
-                        emojis = recentEmojis,
+                    listOf(
+                        EmojiCategory(
+                            titleId = R.string.emoji_picker_category_recent,
+                            icon = IconSource.Resource(io.element.android.compound.R.drawable.ic_compound_history),
+                            emojis = recentEmojis,
+                        )
                     )
-                    (listOf(recentCategory) + baseCategories).toImmutableList()
                 }
+                // Custom emojis go between the recent ones and the standard ones
+                val customCategories = customPacks.map { CustomEmojiCategory(it) }
+                val categories: List<PickerCategory> = recentCategories + customCategories + baseCategories
                 EmojiPickerData(
-                    categories = categories,
+                    categories = categories.toImmutableList(),
                     allEmojis = store.allEmojis,
+                    allCustomEmojis = customPacks.flatMap { it.emojis }.toImmutableList(),
                 )
             }
         }
@@ -94,10 +105,18 @@ class DefaultEmojiPickerPresenter(
         LaunchedEffect(searchQuery, data) {
             if (searchQuery.isEmpty() || data.allEmojis.isEmpty()) {
                 emojiResults = SearchBarResultState.Initial
+                customEmojiResults = persistentListOf()
                 return@LaunchedEffect
             }
             delay(100.milliseconds)
             val lowercaseQuery = searchQuery.lowercase()
+            customEmojiResults = withContext(coroutineDispatchers.computation) {
+                data.allCustomEmojis
+                    .asSequence()
+                    .filter { emoji -> emoji.shortcode.lowercase().contains(lowercaseQuery) || emoji.body.lowercase().contains(lowercaseQuery) }
+                    .take(60)
+                    .toImmutableList()
+            }
             val results = withContext(coroutineDispatchers.computation) {
                 data.allEmojis
                     .asSequence()
@@ -126,15 +145,17 @@ class DefaultEmojiPickerPresenter(
             isSearchActive = isSearchActive,
             searchResults = emojiResults,
             eventSink = ::handleEvent,
+            customSearchResults = customEmojiResults,
         )
     }
 }
 
 private data class EmojiPickerData(
-    val categories: ImmutableList<EmojiCategory>,
+    val categories: ImmutableList<PickerCategory>,
     val allEmojis: ImmutableList<Emoji>,
+    val allCustomEmojis: ImmutableList<CustomEmoji>,
 ) {
     companion object {
-        val Empty = EmojiPickerData(persistentListOf(), persistentListOf())
+        val Empty = EmojiPickerData(persistentListOf(), persistentListOf(), persistentListOf())
     }
 }

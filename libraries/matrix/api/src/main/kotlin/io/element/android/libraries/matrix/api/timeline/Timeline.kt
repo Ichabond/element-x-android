@@ -276,6 +276,20 @@ interface Timeline : AutoCloseable {
     ): Result<Unit>
 
     /**
+     * Sends an already uploaded image, such as one of an image pack, as an `m.sticker` event.
+     * Like messages, it gets a local echo and is sent in the thread of a threaded timeline.
+     *
+     * @param body a textual description of the sticker.
+     * @param url the `mxc://` URL of the image.
+     * @param info metadata about the image, if known.
+     */
+    suspend fun sendSticker(
+        body: String,
+        url: String,
+        info: ImageInfo?,
+    ): Result<Unit>
+
+    /**
      * Starts sending a recorded voice message, with the same upload contract as [sendImage].
      *
      * @param file the recorded audio to upload.

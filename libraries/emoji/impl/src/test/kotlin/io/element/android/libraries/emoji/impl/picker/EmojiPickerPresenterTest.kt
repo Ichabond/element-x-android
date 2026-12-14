@@ -14,6 +14,10 @@ import com.google.common.truth.Truth.assertThat
 import io.element.android.emojibasebindings.Emoji
 import io.element.android.emojibasebindings.EmojibaseCategory
 import io.element.android.libraries.designsystem.theme.components.SearchBarResultState
+import io.element.android.libraries.emoji.api.custom.CustomEmoji
+import io.element.android.libraries.emoji.api.custom.CustomEmojiPack
+import io.element.android.libraries.emoji.api.custom.EmptyGetCustomEmojiPacks
+import io.element.android.libraries.emoji.api.custom.GetCustomEmojiPacks
 import io.element.android.libraries.emoji.api.picker.EmojiPickerState
 import io.element.android.libraries.emoji.api.recentemojis.GetRecentEmojis
 import io.element.android.libraries.emoji.impl.fixtures.FakeEmojibaseProvider
@@ -61,6 +65,39 @@ class EmojiPickerPresenterTest : RobolectricTest() {
     }
 
     @Test
+    fun `custom emoji packs go between the recent and the standard categories, skipping empty packs`() = runTest {
+        createPresenter(
+            categories = persistentListOf(emojiCategory(EmojibaseCategory.Activity)),
+            getRecentEmojis = GetRecentEmojis { Result.success(persistentListOf("😊")) },
+            getCustomEmojiPacks = GetCustomEmojiPacks {
+                Result.success(persistentListOf(aCustomEmojiPack(), aCustomEmojiPack(id = "empty", emojis = persistentListOf())))
+            },
+        ).test {
+            val state = awaitStoreLoaded()
+            assertThat(state.categories.size).isEqualTo(3)
+            assertThat(state.categories[0]).isInstanceOf(EmojiCategory::class.java)
+            assertThat((state.categories[1] as CustomEmojiCategory).pack.id).isEqualTo("pack")
+            assertThat(state.categories[2]).isInstanceOf(EmojiCategory::class.java)
+        }
+    }
+
+    @Test
+    fun `searching finds custom emojis by shortcode`() = runTest {
+        createPresenter(
+            getCustomEmojiPacks = GetCustomEmojiPacks { Result.success(persistentListOf(aCustomEmojiPack())) },
+        ).test {
+            val initialState = awaitStoreLoaded()
+            initialState.searchQuery.setTextAndPlaceCursorAtEnd("BLOB")
+            var state = awaitItem() as DefaultEmojiPickerState
+            while (state.customSearchResults.isEmpty()) {
+                state = awaitItem() as DefaultEmojiPickerState
+            }
+            assertThat(state.customSearchResults.map { it.shortcode }).containsExactly("blobcat")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `ToggleSearchActive toggles the search state`() = runTest {
         createPresenter().test {
             val initialState = awaitStoreLoaded()
@@ -97,9 +134,11 @@ class EmojiPickerPresenterTest : RobolectricTest() {
     private fun TestScope.createPresenter(
         categories: ImmutableList<Pair<EmojibaseCategory, ImmutableList<Emoji>>> = persistentListOf(emojiCategory()),
         getRecentEmojis: GetRecentEmojis = GetRecentEmojis { Result.success(persistentListOf()) },
+        getCustomEmojiPacks: GetCustomEmojiPacks = EmptyGetCustomEmojiPacks,
     ) = DefaultEmojiPickerPresenter(
         emojibaseProvider = FakeEmojibaseProvider(emojis = categories.toMap()),
         getRecentEmojis = getRecentEmojis,
+        getCustomEmojiPacks = getCustomEmojiPacks,
         coroutineDispatchers = testCoroutineDispatchers(),
     )
 
@@ -109,4 +148,12 @@ class EmojiPickerPresenterTest : RobolectricTest() {
             Emoji("1F3C3", "Smile", persistentListOf("smile"), persistentListOf("smile"), "😊", skins = null)
         )
     ) = category to emojis
+
+    private fun aCustomEmojiPack(
+        id: String = "pack",
+        emojis: ImmutableList<CustomEmoji> = persistentListOf(
+            CustomEmoji(id = "pack/blobcat", shortcode = "blobcat", url = "mxc://example.org/blobcat", body = "a blob cat"),
+            CustomEmoji(id = "pack/wave", shortcode = "wave", url = "mxc://example.org/wave", body = "waving"),
+        ),
+    ) = CustomEmojiPack(id = id, name = "Cats", avatarUrl = null, emojis = emojis)
 }

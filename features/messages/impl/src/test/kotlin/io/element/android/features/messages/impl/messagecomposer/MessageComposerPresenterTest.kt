@@ -73,6 +73,7 @@ import io.element.android.libraries.matrix.test.A_USER_ID
 import io.element.android.libraries.matrix.test.A_USER_ID_2
 import io.element.android.libraries.matrix.test.A_USER_ID_3
 import io.element.android.libraries.matrix.test.A_USER_ID_4
+import io.element.android.libraries.matrix.test.imagepacks.FakeImagePackService
 import io.element.android.libraries.matrix.test.media.FakeMediaUploadHandler
 import io.element.android.libraries.matrix.test.permalink.FakeMentionLinkBuilder
 import io.element.android.libraries.matrix.test.permalink.FakePermalinkParser
@@ -1811,6 +1812,7 @@ class MessageComposerPresenterTest : RobolectricTest() {
         emojiPickerPresenterFactory = fakeEmojiPickerPresenterFactory(emojiPickerPresenter),
         getRecentEmojis = EmptyGetRecentEmojis,
         addRecentEmoji = addRecentEmoji,
+        imagePackService = FakeImagePackService(),
     ).apply {
         isTesting = true
         showTextFormatting = isRichTextEditorEnabled

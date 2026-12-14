@@ -324,8 +324,8 @@ private fun PinnedMessagesListLoaded(
     )
     CustomReactionBottomSheet(
         state = state.customReactionState,
-        onSelectEmoji = { eventOrTransactionId, emoji ->
-            state.eventSink(PinnedMessagesListEvent.ToggleReaction(emoji.unicode, eventOrTransactionId))
+        onSelectEmoji = { eventOrTransactionId, reactionKey ->
+            state.eventSink(PinnedMessagesListEvent.ToggleReaction(reactionKey, eventOrTransactionId))
         },
         emojiPickerRenderer = emojiPickerRenderer,
     )

@@ -350,6 +350,22 @@ class FakeTimeline(
         )
     }
 
+    var sendStickerLambda: (
+        body: String,
+        url: String,
+        info: ImageInfo?,
+    ) -> Result<Unit> = { _, _, _ ->
+        lambdaError()
+    }
+
+    override suspend fun sendSticker(
+        body: String,
+        url: String,
+        info: ImageInfo?,
+    ): Result<Unit> = simulateLongTask {
+        sendStickerLambda(body, url, info)
+    }
+
     var toggleReactionLambda: (emoji: String, eventOrTransactionId: EventOrTransactionId) -> Result<Boolean> = { _, _ -> lambdaError() }
 
     override suspend fun toggleReaction(emoji: String, eventOrTransactionId: EventOrTransactionId): Result<Boolean> = simulateLongTask {

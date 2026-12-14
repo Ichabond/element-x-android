@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.htmlrenderer.api.CodeBlockNode
+import io.element.android.libraries.htmlrenderer.api.EmoticonNodeContent
 import io.element.android.libraries.htmlrenderer.api.HeaderNode
 import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser
 import io.element.android.libraries.htmlrenderer.api.ListNode
@@ -300,4 +301,44 @@ class DefaultHtmlMessageParserTest : RobolectricTest() {
             permalinkForRoomAliasLambda = { Result.success("https://matrix.to/#/${it.value}") },
         ),
     ) = DefaultHtmlMessageParser(permalinkParser, permalinkBuilder).parse(Jsoup.parse(html))
+
+    @Test
+    fun `custom emoticons become inline placeholders`() {
+        val document = parse("""Nice <img data-mx-emoticon src="mxc://example.org/blobcat" alt=":blobcat:" height="32"> one""")
+        val paragraph = document.children.single() as ParagraphNode
+        assertThat(paragraph.text.text).isEqualTo("Nice :blobcat: one")
+        val emoticon = paragraph.emoticons.values.single()
+        assertThat(emoticon).isEqualTo(EmoticonNodeContent(url = "mxc://example.org/blobcat", altText = ":blobcat:"))
+        val placeholder = paragraph.text.getStringAnnotations(0, paragraph.text.length).single()
+        assertThat(placeholder.item).isEqualTo(paragraph.emoticons.keys.single())
+        assertThat(paragraph.inlineContent).isEmpty()
+    }
+
+    @Test
+    fun `a message made of custom emoticons only is kept`() {
+        val document = parse("""<img data-mx-emoticon src="mxc://example.org/a" alt=":a:"><img data-mx-emoticon src="mxc://example.org/b">""")
+        val paragraph = document.children.single() as ParagraphNode
+        assertThat(paragraph.emoticons).hasSize(2)
+        assertThat(paragraph.emoticons.values.map { it.url }).containsExactly("mxc://example.org/a", "mxc://example.org/b").inOrder()
+    }
+
+    @Test
+    fun `images that are not custom emoticons are replaced with their alt text`() {
+        val document = parse("""See <img src="mxc://example.org/photo" alt="a photo"> and <img data-mx-emoticon src="https://example.org/x.png" title="x">""")
+        val paragraph = document.children.single() as ParagraphNode
+        assertThat(paragraph.text.text).isEqualTo("See a photo and x")
+        assertThat(paragraph.emoticons).isEmpty()
+    }
+
+    @Test
+    fun `custom emoticons and mentions can be mixed`() {
+        val document = parse(
+            html = """<a href="https://matrix.to/#/@alice:matrix.org">Alice</a> <img data-mx-emoticon src="mxc://example.org/wave" alt=":wave:">""",
+            permalinkParser = FakePermalinkParser { PermalinkData.UserLink(UserId("@alice:matrix.org")) },
+        )
+        val paragraph = document.children.single() as ParagraphNode
+        assertThat(paragraph.inlineContent).hasSize(1)
+        assertThat(paragraph.emoticons).hasSize(1)
+        assertThat(paragraph.inlineContent.keys.intersect(paragraph.emoticons.keys)).isEmpty()
+    }
 }

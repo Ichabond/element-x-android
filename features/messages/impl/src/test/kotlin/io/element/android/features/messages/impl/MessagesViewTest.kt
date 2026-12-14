@@ -850,8 +850,8 @@ private fun AndroidComposeUiTest<ComponentActivity>.setMessagesView(
                 customReactionBottomSheet = {
                     CustomReactionBottomSheet(
                         state = state.customReactionState,
-                        onSelectEmoji = { uniqueId, emoji ->
-                            state.eventSink(MessagesEvent.ToggleReaction(emoji.unicode, uniqueId))
+                        onSelectEmoji = { uniqueId, reactionKey ->
+                            state.eventSink(MessagesEvent.ToggleReaction(reactionKey, uniqueId))
                         },
                         emojiPickerRenderer = emojiPickerRenderer,
                     )

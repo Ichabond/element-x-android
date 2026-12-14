@@ -78,6 +78,7 @@ import io.element.android.features.messages.impl.messagecomposer.ComposerEmojiPi
 import io.element.android.features.messages.impl.messagecomposer.DisabledComposerView
 import io.element.android.features.messages.impl.messagecomposer.MessageComposerEvent
 import io.element.android.features.messages.impl.messagecomposer.MessageComposerView
+import io.element.android.features.messages.impl.messagecomposer.StickerPickerBottomSheet
 import io.element.android.features.messages.impl.messagecomposer.rememberComposerEmojiPickerHeightPx
 import io.element.android.features.messages.impl.messagecomposer.suggestions.SuggestionsPickerView
 import io.element.android.features.messages.impl.pinned.banner.PinnedMessagesBannerState
@@ -610,6 +611,7 @@ private fun MessagesViewContent(
             onCreatePollClick = onCreatePollClick,
             enableTextFormatting = state.enableTextFormatting,
         )
+        StickerPickerBottomSheet(state = state.composerState)
 
         if (state.voiceMessageComposerState.showPermissionRationaleDialog) {
             VoiceMessagePermissionRationaleDialog(

@@ -108,7 +108,8 @@ class ToHtmlDocumentTest : RobolectricTest() {
     fun `toHtmlDocument - returns null if the body only contains unsupported tags`() {
         val body = FormattedBody(
             format = MessageFormat.HTML,
-            body = """<img data-mx-emoticon src="mxc://matrix.org/anImage" height="32" width="32" alt="😜" />"""
+            // Custom emoticons are supported, see the tests below, but not other media
+            body = """<video src="mxc://matrix.org/aVideo"></video><img src="https://example.org/anImage.png" />"""
         )
 
         val document = body.toHtmlDocument(permalinkParser = FakePermalinkParser())
@@ -138,5 +139,46 @@ class ToHtmlDocumentTest : RobolectricTest() {
         val document = body.toHtmlDocument(permalinkParser = FakePermalinkParser())
 
         assertThat(document?.getElementsByTag("mx-reply")?.single()?.text()).isEqualTo("In reply to")
+    }
+
+    @Test
+    fun `toHtmlDocument - keeps custom emoticons from the media repository only`() {
+        val body = FormattedBody(
+            format = MessageFormat.HTML,
+            body = """Hi <img data-mx-emoticon src="mxc://example.org/a" alt=":a:" onerror="x">""" +
+                """<img data-mx-emoticon src="https://evil.example/b.png" alt=":b:">""",
+        )
+
+        val document = body.toHtmlDocument(permalinkParser = FakePermalinkParser())!!
+        val images = document.select("img")
+        assertThat(images).hasSize(2)
+        assertThat(images[0].attr("src")).isEqualTo("mxc://example.org/a")
+        assertThat(images[0].hasAttr("data-mx-emoticon")).isTrue()
+        assertThat(images[0].hasAttr("onerror")).isFalse()
+        assertThat(images[1].hasAttr("src")).isFalse()
+        assertThat(document.hasEmoticons()).isTrue()
+    }
+
+    @Test
+    fun `toHtmlDocument - a body made of a custom emoticon only is not dropped`() {
+        val body = FormattedBody(
+            format = MessageFormat.HTML,
+            body = """<img data-mx-emoticon src="mxc://example.org/a" alt=":a:">""",
+        )
+
+        assertThat(body.toHtmlDocument(permalinkParser = FakePermalinkParser())).isNotNull()
+    }
+
+    @Test
+    fun `withImagesAsText - replaces images with their alt text and leaves the original alone`() {
+        val document = FormattedBody(
+            format = MessageFormat.HTML,
+            body = """Hi <img data-mx-emoticon src="mxc://example.org/a" alt=":a:">!""",
+        ).toHtmlDocument(permalinkParser = FakePermalinkParser())!!
+
+        val withText = document.withImagesAsText()
+        assertThat(withText.select("img")).isEmpty()
+        assertThat(withText.text()).isEqualTo("Hi :a:!")
+        assertThat(document.select("img")).hasSize(1)
     }
 }

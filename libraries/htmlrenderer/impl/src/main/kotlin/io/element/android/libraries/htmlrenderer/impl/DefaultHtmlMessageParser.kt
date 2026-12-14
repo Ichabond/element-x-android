@@ -18,6 +18,7 @@ import dev.zacsweers.metro.ContributesBinding
 import io.element.android.libraries.htmlrenderer.api.BlockNode
 import io.element.android.libraries.htmlrenderer.api.CodeBlockNode
 import io.element.android.libraries.htmlrenderer.api.DocumentNode
+import io.element.android.libraries.htmlrenderer.api.EmoticonNodeContent
 import io.element.android.libraries.htmlrenderer.api.HeaderNode
 import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser
 import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser.Companion.INLINE_CODE_ANNOTATION_TAG
@@ -35,6 +36,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
@@ -113,13 +115,13 @@ class DefaultHtmlMessageParser(
 
     /** Builds a [ParagraphNode] from a run of inline [nodes], or `null` if it holds no content. */
     private fun buildParagraph(nodes: List<Node>): ParagraphNode? {
-        return buildInlineContent(nodes)?.let { ParagraphNode(text = it.text, inlineContent = it.inlineContent) }
+        return buildInlineContent(nodes)?.let { ParagraphNode(text = it.text, inlineContent = it.inlineContent, emoticons = it.emoticons) }
     }
 
     /** Builds a [HeaderNode] of the given [level] from the inline content of [element], or `null` if empty. */
     private fun buildHeader(element: Element, level: Int): HeaderNode? {
         return buildInlineContent(element.childNodes())?.let {
-            HeaderNode(level = level, text = it.text, inlineContent = it.inlineContent)
+            HeaderNode(level = level, text = it.text, inlineContent = it.inlineContent, emoticons = it.emoticons)
         }
     }
 
@@ -137,6 +139,7 @@ class DefaultHtmlMessageParser(
         private val builder = AnnotatedString.Builder()
         private val mentions = mutableMapOf<String, MentionNodeContent>()
         private var mentionCount = 0
+        private val emoticons = mutableMapOf<String, EmoticonNodeContent>()
 
         fun append(node: Node) {
             when (node) {
@@ -155,6 +158,7 @@ class DefaultHtmlMessageParser(
                 TAG_DEL, TAG_STRIKE_SHORT, TAG_STRIKE -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough), element)
                 TAG_CODE -> appendInlineCode(element)
                 TAG_A -> appendLink(element)
+                TAG_IMG -> appendImage(element)
                 TAG_MX_REPLY -> Unit
                 // Unknown inline wrapper: keep its text so nothing is dropped.
                 else -> appendChildren(element)
@@ -202,6 +206,23 @@ class DefaultHtmlMessageParser(
             }
         }
 
+        /**
+         * Draws a custom emoticon (`<img data-mx-emoticon src="mxc://...">`) inline. Other images aren't supported in
+         * messages, so they're replaced with their alt text.
+         */
+        private fun appendImage(element: Element) {
+            val src = element.attr("src")
+            val altText = element.attr("alt").ifBlank { element.attr("title") }
+            if (element.hasAttr(ATTR_MX_EMOTICON) && src.startsWith(MXC_PREFIX)) {
+                val id = "$EMOTICON_ID_PREFIX${emoticons.size}"
+                emoticons[id] = EmoticonNodeContent(url = src, altText = altText)
+                // The alternate text must not be blank, or a paragraph made of emoticons only would be dropped
+                builder.appendInlineContent(id, altText.ifBlank { OBJECT_REPLACEMENT_CHARACTER })
+            } else {
+                builder.append(altText)
+            }
+        }
+
         private fun resolveMention(element: Element, href: String): MentionNodeContent? {
             return when (val permalink = permalinkParser.parse(href)) {
                 is PermalinkData.UserLink -> MentionNodeContent.User(
@@ -228,10 +249,11 @@ class DefaultHtmlMessageParser(
             val text = builder.toAnnotatedString()
             if (text.isBlank()) return null
             // Turn any mention in the raw text (not an `<a>` tag) into a pill too
-            val pillified = text.pillify(mentions, permalinkParser, permalinkBuilder)
+            val pillified = text.pillify(mentions, permalinkParser, permalinkBuilder, otherPlaceholderIds = emoticons.keys)
             return Result(
                 text = pillified.text,
                 inlineContent = pillified.inlineContent,
+                emoticons = emoticons.toImmutableMap(),
             )
         }
 
@@ -239,6 +261,7 @@ class DefaultHtmlMessageParser(
         inner class Result(
             val text: AnnotatedString,
             val inlineContent: ImmutableMap<String, MentionNodeContent>,
+            val emoticons: ImmutableMap<String, EmoticonNodeContent>,
         )
     }
 }
@@ -268,5 +291,10 @@ private const val TAG_STRIKE = "strike"
 private const val TAG_CODE = "code"
 private const val TAG_A = "a"
 private const val TAG_MX_REPLY = "mx-reply"
+private const val TAG_IMG = "img"
+private const val ATTR_MX_EMOTICON = "data-mx-emoticon"
+private const val MXC_PREFIX = "mxc://"
+private const val OBJECT_REPLACEMENT_CHARACTER = "\uFFFC"
 
 private const val MENTION_ID_PREFIX = "mention_"
+private const val EMOTICON_ID_PREFIX = "emoticon_"

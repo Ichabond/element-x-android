@@ -18,6 +18,8 @@ android {
 dependencies {
     api(projects.libraries.matrix.api)
     implementation(projects.libraries.designsystem)
+    implementation(projects.libraries.matrixmedia.api)
+    implementation(libs.coil.compose)
     implementation(projects.libraries.uiCommon)
     implementation(projects.libraries.uiStrings)
 

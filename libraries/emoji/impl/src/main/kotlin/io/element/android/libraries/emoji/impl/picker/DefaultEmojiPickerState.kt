@@ -14,22 +14,36 @@ import androidx.compose.runtime.Immutable
 import io.element.android.emojibasebindings.Emoji
 import io.element.android.libraries.designsystem.theme.components.IconSource
 import io.element.android.libraries.designsystem.theme.components.SearchBarResultState
+import io.element.android.libraries.emoji.api.custom.CustomEmoji
+import io.element.android.libraries.emoji.api.custom.CustomEmojiPack
 import io.element.android.libraries.emoji.api.picker.EmojiPickerState
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 
 @Immutable
 internal data class DefaultEmojiPickerState(
-    val categories: ImmutableList<EmojiCategory>,
+    val categories: ImmutableList<PickerCategory>,
     val searchQuery: TextFieldState,
     val isSearchActive: Boolean,
     val searchResults: SearchBarResultState<ImmutableList<Emoji>>,
     val eventSink: (EmojiPickerEvent) -> Unit,
+    /** The custom emojis matching the search query, shown before [searchResults]. */
+    val customSearchResults: ImmutableList<CustomEmoji> = persistentListOf(),
 ) : EmojiPickerState {
     override val isReady = categories.isNotEmpty()
 }
+
+/** A tab of the picker. */
+@Immutable
+internal sealed interface PickerCategory
 
 internal data class EmojiCategory(
     @StringRes val titleId: Int,
     val icon: IconSource,
     val emojis: ImmutableList<Emoji>,
-)
+) : PickerCategory
+
+/** A pack of custom emojis (MSC2545 image packs). */
+internal data class CustomEmojiCategory(
+    val pack: CustomEmojiPack,
+) : PickerCategory

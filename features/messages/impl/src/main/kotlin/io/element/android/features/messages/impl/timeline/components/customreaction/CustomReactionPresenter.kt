@@ -14,18 +14,26 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.Inject
+import io.element.android.features.messages.impl.imagepacks.RoomCustomEmojiPacks
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.emoji.api.picker.EmojiPickerPresenter
 import io.element.android.libraries.emoji.api.recentemojis.GetRecentEmojis
+import io.element.android.libraries.matrix.api.imagepacks.ImagePackService
+import io.element.android.libraries.matrix.api.room.BaseRoom
 import kotlinx.collections.immutable.toImmutableSet
 
 @Inject
 class CustomReactionPresenter(
     emojiPickerPresenterFactory: EmojiPickerPresenter.Factory,
     getRecentEmojis: GetRecentEmojis,
+    imagePackService: ImagePackService,
+    room: BaseRoom,
 ) : Presenter<CustomReactionState> {
-    private val emojiPickerPresenter = emojiPickerPresenterFactory.create(getRecentEmojis)
+    private val emojiPickerPresenter = emojiPickerPresenterFactory.create(
+        getRecentEmojis = getRecentEmojis,
+        getCustomEmojiPacks = RoomCustomEmojiPacks(imagePackService, room.roomId),
+    )
     @Composable
     override fun present(): CustomReactionState {
         var internalTarget by remember { mutableStateOf<InternalTarget>(InternalTarget.None) }

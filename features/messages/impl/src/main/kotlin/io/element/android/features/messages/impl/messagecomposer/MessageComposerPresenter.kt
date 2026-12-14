@@ -49,6 +49,7 @@ import io.element.android.libraries.core.mimetype.MimeTypes
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarDispatcher
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarMessage
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
+import io.element.android.libraries.emoji.api.custom.EmptyGetCustomEmojiPacks
 import io.element.android.libraries.emoji.api.picker.EmojiPickerPresenter
 import io.element.android.libraries.emoji.api.recentemojis.AddRecentEmoji
 import io.element.android.libraries.emoji.api.recentemojis.GetRecentEmojis
@@ -57,6 +58,8 @@ import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.core.UserId
+import io.element.android.libraries.matrix.api.imagepacks.ImagePack
+import io.element.android.libraries.matrix.api.imagepacks.ImagePackService
 import io.element.android.libraries.matrix.api.permalink.MentionLinkBuilder
 import io.element.android.libraries.matrix.api.permalink.PermalinkParser
 import io.element.android.libraries.matrix.api.room.IntentionalMention
@@ -97,6 +100,7 @@ import io.element.android.services.analytics.api.AnalyticsService
 import io.element.android.services.analyticsproviders.api.trackers.captureInteraction
 import io.element.android.wysiwyg.compose.RichTextEditorState
 import io.element.android.wysiwyg.display.TextDisplay
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
@@ -153,6 +157,7 @@ class MessageComposerPresenter(
     emojiPickerPresenterFactory: EmojiPickerPresenter.Factory,
     getRecentEmojis: GetRecentEmojis,
     private val addRecentEmoji: AddRecentEmoji,
+    private val imagePackService: ImagePackService,
 ) : Presenter<MessageComposerState> {
     @AssistedFactory
     interface Factory {
@@ -167,7 +172,7 @@ class MessageComposerPresenter(
     private val mediaSender = mediaSenderFactory.create(timelineMode = timelineController.mainTimelineMode())
 
     private val cameraPermissionPresenter = permissionsPresenterFactory.create(Manifest.permission.CAMERA)
-    private val emojiPickerPresenter = emojiPickerPresenterFactory.create(getRecentEmojis)
+    private val emojiPickerPresenter = emojiPickerPresenterFactory.create(getRecentEmojis, EmptyGetCustomEmojiPacks)
     private var pendingEvent: MessageComposerEvent? = null
     private val suggestionSearchTrigger = MutableStateFlow<Suggestion?>(null)
 
@@ -220,6 +225,14 @@ class MessageComposerPresenter(
             mutableStateOf(false)
         }
         var showAttachmentSourcePicker: Boolean by remember { mutableStateOf(false) }
+        var showStickerPicker: Boolean by remember { mutableStateOf(false) }
+        var stickerPacks: ImmutableList<ImagePack> by remember { mutableStateOf(persistentListOf()) }
+        // The packs are read from the local store, so refresh them each time the attachment menu opens
+        LaunchedEffect(showAttachmentSourcePicker) {
+            imagePackService.availableImagePacks(room.roomId)
+                .onSuccess { packs -> stickerPacks = packs.filter { it.isStickerPack && it.images.isNotEmpty() }.toImmutableList() }
+                .onFailure { Timber.e(it, "Failed to load the image packs") }
+        }
         var showEmojiPicker: Boolean by remember { mutableStateOf(false) }
         // The picker presenter is composed only while the picker is visible, so recent emojis reload each time it opens.
         val emojiPickerState = if (showEmojiPicker) {
@@ -373,6 +386,20 @@ class MessageComposerPresenter(
                     showAttachmentSourcePicker = false
                     // Navigation to the create poll screen is done at the view layer
                 }
+                MessageComposerEvent.PickAttachmentSource.Sticker -> {
+                    showAttachmentSourcePicker = false
+                    showStickerPicker = true
+                }
+                MessageComposerEvent.DismissStickerPicker -> showStickerPicker = false
+                is MessageComposerEvent.SendSticker -> {
+                    showStickerPicker = false
+                    sessionCoroutineScope.launch {
+                        timelineController.invokeOnCurrentTimeline {
+                            sendSticker(body = event.image.body, url = event.image.url, info = event.image.info)
+                                .onFailure { Timber.e(it, "Failed to send the sticker") }
+                        }
+                    }
+                }
                 is MessageComposerEvent.ToggleTextFormatting -> {
                     showAttachmentSourcePicker = false
                     // The emoji picker is available only alongside the markdown editor.
@@ -464,6 +491,8 @@ class MessageComposerPresenter(
             resolveAtRoomMentionDisplay = resolveAtRoomMentionDisplay,
             slashCommandAction = slashCommandAction.value,
             eventSink = ::handleEvent,
+            stickerPacks = stickerPacks,
+            showStickerPicker = showStickerPicker,
         )
     }
 

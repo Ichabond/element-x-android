@@ -8,6 +8,8 @@
 
 package io.element.android.libraries.emoji.impl.picker
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,11 +24,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.ripple
@@ -39,7 +44,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -48,6 +56,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.emojibasebindings.Emoji
 import io.element.android.libraries.designsystem.preview.ElementPreview
@@ -56,9 +66,14 @@ import io.element.android.libraries.designsystem.text.toSp
 import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.IconSource
 import io.element.android.libraries.designsystem.theme.components.SearchBar
+import io.element.android.libraries.emoji.api.custom.CustomEmoji
+import io.element.android.libraries.emoji.api.custom.CustomEmojiPack
 import io.element.android.libraries.emoji.impl.R
+import io.element.android.libraries.matrix.api.media.MediaSource
+import io.element.android.libraries.matrixmedia.api.MediaRequestData
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -74,6 +89,7 @@ internal fun EmojiPickerView(
     modifier: Modifier = Modifier,
     onBackspace: (() -> Unit)? = null,
     contentDescription: @Composable (emoji: Emoji, isSelected: Boolean) -> String = { emoji, _ -> emoji.unicode },
+    onSelectCustomEmoji: (CustomEmoji) -> Unit = {},
 ) {
     val coroutineScope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { state.categories.size })
@@ -90,6 +106,8 @@ internal fun EmojiPickerView(
             placeHolderTitle = stringResource(R.string.emoji_picker_search_placeholder),
         ) { emojis ->
             EmojiResults(
+                customEmojis = state.customSearchResults,
+                onSelectCustomEmoji = onSelectCustomEmoji,
                 emojis = emojis,
                 isEmojiSelected = { selectedEmojis.contains(it.unicode) },
                 onSelectEmoji = onSelectEmoji,
@@ -108,15 +126,18 @@ internal fun EmojiPickerView(
                 state.categories.forEachIndexed { index, category ->
                     Tab(
                         icon = {
-                            when (category.icon) {
-                                is IconSource.Resource -> Icon(
-                                    resourceId = category.icon.id,
-                                    contentDescription = stringResource(id = category.titleId)
-                                )
-                                is IconSource.Vector -> Icon(
-                                    imageVector = category.icon.vector,
-                                    contentDescription = stringResource(id = category.titleId)
-                                )
+                            when (category) {
+                                is CustomEmojiCategory -> CustomEmojiPackIcon(pack = category.pack)
+                                is EmojiCategory -> when (category.icon) {
+                                    is IconSource.Resource -> Icon(
+                                        resourceId = category.icon.id,
+                                        contentDescription = stringResource(id = category.titleId)
+                                    )
+                                    is IconSource.Vector -> Icon(
+                                        imageVector = category.icon.vector,
+                                        contentDescription = stringResource(id = category.titleId)
+                                    )
+                                }
                             }
                         },
                         selected = pagerState.currentPage == index,
@@ -134,9 +155,11 @@ internal fun EmojiPickerView(
                 state = pagerState,
                 modifier = Modifier.fillMaxWidth(),
             ) { index ->
-                val emojis = state.categories[index].emojis
+                val category = state.categories[index]
                 EmojiResults(
-                    emojis = emojis,
+                    customEmojis = (category as? CustomEmojiCategory)?.pack?.emojis ?: persistentListOf(),
+                    onSelectCustomEmoji = onSelectCustomEmoji,
+                    emojis = (category as? EmojiCategory)?.emojis ?: persistentListOf(),
                     isEmojiSelected = { selectedEmojis.contains(it.unicode) },
                     onSelectEmoji = onSelectEmoji,
                     onLongPress = { skinPickerEmoji = it },
@@ -211,6 +234,8 @@ private fun BackspaceTab(
 
 @Composable
 private fun EmojiResults(
+    customEmojis: ImmutableList<CustomEmoji>,
+    onSelectCustomEmoji: (CustomEmoji) -> Unit,
     emojis: ImmutableList<Emoji>,
     isEmojiSelected: (Emoji) -> Boolean,
     onSelectEmoji: (Emoji) -> Unit,
@@ -227,6 +252,14 @@ private fun EmojiResults(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
+        items(customEmojis, key = { it.id }) { item ->
+            CustomEmojiItem(
+                modifier = Modifier.aspectRatio(1f),
+                emoji = item,
+                isSelected = item.url in selectedEmojis,
+                onSelect = onSelectCustomEmoji,
+            )
+        }
         items(emojis, key = { it.unicode }) { item ->
             EmojiItem(
                 modifier = Modifier.aspectRatio(1f),
@@ -242,6 +275,42 @@ private fun EmojiResults(
                 contentDescription = contentDescription,
             )
         }
+    }
+}
+
+/** The icon of the tab of a pack of custom emojis: its avatar, or its first emoji. */
+@Composable
+private fun CustomEmojiPackIcon(pack: CustomEmojiPack) {
+    AsyncImage(
+        model = MediaRequestData(MediaSource(pack.avatarUrl ?: pack.emojis.first().url), MediaRequestData.Kind.Content),
+        contentDescription = pack.name,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.size(24.dp),
+    )
+}
+
+@Composable
+private fun CustomEmojiItem(
+    emoji: CustomEmoji,
+    isSelected: Boolean,
+    onSelect: (CustomEmoji) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val backgroundColor = if (isSelected) ElementTheme.colors.bgActionPrimaryRest else Color.Transparent
+    Box(
+        modifier = modifier
+            .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
+            .clip(CircleShape)
+            .background(backgroundColor, CircleShape)
+            .clickable { onSelect(emoji) },
+        contentAlignment = Alignment.Center,
+    ) {
+        AsyncImage(
+            model = MediaRequestData(MediaSource(emoji.url), MediaRequestData.Kind.Content),
+            contentDescription = ":${emoji.shortcode}:",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(32.dp),
+        )
     }
 }
 

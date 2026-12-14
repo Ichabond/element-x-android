@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import dev.zacsweers.metro.ContributesBinding
 import io.element.android.emojibasebindings.Emoji
 import io.element.android.libraries.di.SessionScope
+import io.element.android.libraries.emoji.api.custom.CustomEmoji
 import io.element.android.libraries.emoji.api.picker.EmojiPickerRenderer
 import io.element.android.libraries.emoji.api.picker.EmojiPickerState
 import kotlinx.collections.immutable.ImmutableSet
@@ -26,6 +27,7 @@ class DefaultEmojiPickerRenderer : EmojiPickerRenderer {
         modifier: Modifier,
         onBackspace: (() -> Unit)?,
         contentDescription: @Composable (Emoji, Boolean) -> String,
+        onSelectCustomEmoji: (CustomEmoji) -> Unit,
     ) {
         if (state is DefaultEmojiPickerState) {
             EmojiPickerView(
@@ -35,6 +37,7 @@ class DefaultEmojiPickerRenderer : EmojiPickerRenderer {
                 contentDescription = contentDescription,
                 modifier = modifier,
                 onBackspace = onBackspace,
+                onSelectCustomEmoji = onSelectCustomEmoji,
             )
         } else {
             error("Unsupported state type: ${state::class.java}")

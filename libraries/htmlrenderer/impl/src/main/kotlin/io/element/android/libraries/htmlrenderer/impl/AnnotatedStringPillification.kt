@@ -55,14 +55,16 @@ internal data class PillifiedText(
  * @param inlineContent the inline content placeholders already present in this [AnnotatedString].
  * @param permalinkParser used to parse permalinks found in the text.
  * @param permalinkBuilder used to build permalinks for the detected mentions if they weren't in a URL format.
+ * @param otherPlaceholderIds the ids of other inline content placeholders in this [AnnotatedString] (e.g. custom emoticons), left untouched too.
  * @return the new text, and [inlineContent] plus any added pill.
  */
 internal fun AnnotatedString.pillify(
     inlineContent: Map<String, MentionNodeContent>,
     permalinkParser: PermalinkParser,
     permalinkBuilder: PermalinkBuilder,
+    otherPlaceholderIds: Set<String> = emptySet(),
 ): PillifiedText {
-    val matches = findPillMatches(inlineContent.keys, permalinkParser, permalinkBuilder)
+    val matches = findPillMatches(inlineContent.keys + otherPlaceholderIds, permalinkParser, permalinkBuilder)
     if (matches.isEmpty()) return PillifiedText(this, inlineContent.toImmutableMap())
 
     val allInlineContent = inlineContent.toMutableMap()
@@ -74,7 +76,7 @@ internal fun AnnotatedString.pillify(
             var id: String
             do {
                 id = "$PILL_ID_PREFIX${pillCount++}"
-            } while (id in allInlineContent)
+            } while (id in allInlineContent || id in otherPlaceholderIds)
             allInlineContent[id] = match.mention
             appendInlineContent(id, match.mention.displayText)
             cursor = match.end

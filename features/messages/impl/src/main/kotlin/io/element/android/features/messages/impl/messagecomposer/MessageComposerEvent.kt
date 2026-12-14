@@ -9,6 +9,7 @@
 package io.element.android.features.messages.impl.messagecomposer
 
 import android.net.Uri
+import io.element.android.libraries.matrix.api.imagepacks.ImagePackImage
 import io.element.android.libraries.textcomposer.mentions.ResolvedSuggestion
 import io.element.android.libraries.textcomposer.model.MessageComposerMode
 import io.element.android.libraries.textcomposer.model.Suggestion
@@ -32,8 +33,11 @@ sealed interface MessageComposerEvent {
         data object VideoFromCamera : PickAttachmentSource
         data object Location : PickAttachmentSource
         data object Poll : PickAttachmentSource
+        data object Sticker : PickAttachmentSource
     }
 
+    data object DismissStickerPicker : MessageComposerEvent
+    data class SendSticker(val image: ImagePackImage) : MessageComposerEvent
     data class ToggleTextFormatting(val enabled: Boolean) : MessageComposerEvent
     data class Error(val error: Throwable) : MessageComposerEvent
     data class TypingNotice(val isTyping: Boolean) : MessageComposerEvent

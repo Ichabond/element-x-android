@@ -161,4 +161,14 @@ class ToPlainTextTest : RobolectricTest() {
         )
         assertThat(messageType.toPlainText(permalinkParser = FakePermalinkParser())).isEqualTo("\uD83D\uDE1C")
     }
+
+    @Test
+    fun `FormattedBody toPlainText - shows custom emoticons as their alt text`() {
+        val formattedBody = FormattedBody(
+            format = MessageFormat.HTML,
+            body = """Nice <img data-mx-emoticon src="mxc://example.org/blobcat" alt=":blobcat:">""",
+        )
+
+        assertThat(formattedBody.toPlainText(permalinkParser = FakePermalinkParser())).isEqualTo("Nice :blobcat:")
+    }
 }

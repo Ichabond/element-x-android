@@ -18,6 +18,7 @@ import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.DeviceId
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrix.api.encryption.EncryptionService
+import io.element.android.libraries.matrix.api.imagepacks.ImagePackService
 import io.element.android.libraries.matrix.api.media.MatrixMediaLoader
 import io.element.android.libraries.matrix.api.media.MediaPreviewService
 import io.element.android.libraries.matrix.api.network.HttpClient
@@ -73,6 +74,11 @@ object SessionMatrixBindingContainer {
     @Provides
     fun providesEncryptionService(matrixClient: MatrixClient): EncryptionService {
         return matrixClient.encryptionService
+    }
+
+    @Provides
+    fun providesImagePackService(matrixClient: MatrixClient): ImagePackService {
+        return matrixClient.imagePackService
     }
 
     @Provides

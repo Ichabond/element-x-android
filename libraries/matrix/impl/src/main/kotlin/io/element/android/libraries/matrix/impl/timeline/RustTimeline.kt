@@ -543,6 +543,21 @@ class RustTimeline(
         }
     }
 
+    override suspend fun sendSticker(
+        body: String,
+        url: String,
+        info: ImageInfo?,
+    ): Result<Unit> = withContext(dispatcher) {
+        runCatchingExceptions {
+            inner.sendSticker(
+                body = body,
+                url = url,
+                info = info?.map(),
+            )
+            Unit
+        }
+    }
+
     override suspend fun sendVoiceMessage(
         file: File,
         audioInfo: AudioInfo,

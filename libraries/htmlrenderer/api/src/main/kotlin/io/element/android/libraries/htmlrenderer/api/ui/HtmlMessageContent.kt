@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
@@ -80,6 +81,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import coil3.compose.AsyncImage
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.libraries.designsystem.components.linkify
 import io.element.android.libraries.designsystem.text.toPx
@@ -87,6 +90,7 @@ import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.htmlrenderer.api.BlockNode
 import io.element.android.libraries.htmlrenderer.api.CodeBlockNode
 import io.element.android.libraries.htmlrenderer.api.DocumentNode
+import io.element.android.libraries.htmlrenderer.api.EmoticonNodeContent
 import io.element.android.libraries.htmlrenderer.api.HeaderNode
 import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser.Companion.INLINE_CODE_ANNOTATION_TAG
 import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser.Companion.LINK_ANNOTATION_TAG
@@ -96,6 +100,8 @@ import io.element.android.libraries.htmlrenderer.api.MentionNodeContent
 import io.element.android.libraries.htmlrenderer.api.ParagraphNode
 import io.element.android.libraries.htmlrenderer.api.QuoteNode
 import io.element.android.libraries.matrix.api.core.UserId
+import io.element.android.libraries.matrix.api.media.MediaSource
+import io.element.android.libraries.matrixmedia.api.MediaRequestData
 import io.element.android.libraries.ui.common.layout.ContentAvoidingLayout
 import io.element.android.libraries.ui.common.layout.ContentAvoidingLayoutData
 import io.element.android.libraries.ui.strings.CommonStrings
@@ -229,6 +235,7 @@ private fun ParagraphView(
     TextBlock(
         text = node.text,
         inlineContent = node.inlineContent,
+        emoticons = node.emoticons,
         textStyle = LocalTextStyle.current,
         context = context,
         modifier = modifier,
@@ -252,6 +259,7 @@ private fun HeaderView(
     TextBlock(
         text = node.text,
         inlineContent = node.inlineContent,
+        emoticons = node.emoticons,
         textStyle = headerTextStyle(node.level),
         context = context,
         modifier = modifier,
@@ -267,6 +275,7 @@ private fun HeaderView(
 private fun TextBlock(
     text: AnnotatedString,
     inlineContent: ImmutableMap<String, MentionNodeContent>,
+    emoticons: ImmutableMap<String, EmoticonNodeContent>,
     textStyle: TextStyle,
     context: RenderContext,
     modifier: Modifier = Modifier,
@@ -279,7 +288,10 @@ private fun TextBlock(
         text.linkify(SpanStyle(color = linkColor))
             .applyLinkStyles(linkColor = linkColor)
     }
-    val resolvedInlineContent = rememberMentionInlineContent(inlineContent, context)
+    val mentionInlineContent = rememberMentionInlineContent(inlineContent, context)
+    val resolvedInlineContent = remember(mentionInlineContent, emoticons) {
+        if (emoticons.isEmpty()) mentionInlineContent else (mentionInlineContent + buildEmoticonInlineContent(emoticons)).toImmutableMap()
+    }
     val layoutResult = remember { mutableStateOf<TextLayoutResult?>(null) }
     Text(
         text = styledText,
@@ -513,6 +525,30 @@ private fun buildMentionInlineContent(
     }.toImmutableMap()
 }
 
+/**
+ * Builds an [InlineTextContent] entry for each custom emoticon placeholder: the image, drawn the height of the surrounding text.
+ */
+private fun buildEmoticonInlineContent(
+    emoticons: ImmutableMap<String, EmoticonNodeContent>,
+): Map<String, InlineTextContent> {
+    return emoticons.mapValues { (_, emoticon) ->
+        InlineTextContent(
+            placeholder = Placeholder(
+                width = EmoticonSize,
+                height = EmoticonSize,
+                placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+            ),
+        ) {
+            AsyncImage(
+                model = MediaRequestData(MediaSource(emoticon.url), MediaRequestData.Kind.Content),
+                contentDescription = emoticon.altText,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
 /** Overlays the theme-dependent link color onto the link-annotated ranges. */
 private fun AnnotatedString.applyLinkStyles(linkColor: Color): AnnotatedString {
     val linkRanges = getStringAnnotations(LINK_ANNOTATION_TAG, 0, length)
@@ -660,3 +696,6 @@ internal fun MentionNodeContent.pillText(displayText: String): String {
     }
     return leadingContent + truncatedText
 }
+
+/** The size of a custom emoticon, relative to the font size of the surrounding text. */
+private val EmoticonSize = 1.4.em

@@ -47,11 +47,15 @@ data class DocumentNode(
  * Mentions (pills) are encoded as inline-content placeholders inside [text] (see
  * [androidx.compose.foundation.text.appendInlineContent]); [inlineContent] maps each
  * placeholder id to the [MentionNodeContent] the renderer needs to draw the pill.
+ *
+ * Custom emoticons (`<img data-mx-emoticon>`) are inline-content placeholders too; [emoticons]
+ * maps their placeholder ids to the [EmoticonNodeContent] to draw.
  */
 @Immutable
 data class ParagraphNode(
     val text: AnnotatedString,
     val inlineContent: ImmutableMap<String, MentionNodeContent> = persistentMapOf(),
+    val emoticons: ImmutableMap<String, EmoticonNodeContent> = persistentMapOf(),
 ) : BlockNode
 
 /**
@@ -64,6 +68,7 @@ data class HeaderNode(
     val level: Int,
     val text: AnnotatedString,
     val inlineContent: ImmutableMap<String, MentionNodeContent> = persistentMapOf(),
+    val emoticons: ImmutableMap<String, EmoticonNodeContent> = persistentMapOf(),
 ) : BlockNode
 
 /**
@@ -105,3 +110,16 @@ data class ListNode(
 data class ListItemNode(
     val children: ImmutableList<BlockNode>,
 ) : MessageNode
+
+/**
+ * A custom emoticon (MSC2545 image packs), sent as `<img data-mx-emoticon src="mxc://..." alt=":shortcode:">`
+ * and drawn inline, the height of the surrounding text.
+ *
+ * @param url the `mxc://` URL of the image.
+ * @param altText the text to use where the image can't be drawn, usually its `:shortcode:`.
+ */
+@Immutable
+data class EmoticonNodeContent(
+    val url: String,
+    val altText: String,
+)

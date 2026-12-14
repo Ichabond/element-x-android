@@ -8,6 +8,7 @@
 package io.element.android.libraries.emoji.api.picker
 
 import io.element.android.libraries.architecture.Presenter
+import io.element.android.libraries.emoji.api.custom.GetCustomEmojiPacks
 import io.element.android.libraries.emoji.api.recentemojis.GetRecentEmojis
 
 fun interface EmojiPickerPresenter : Presenter<EmojiPickerState> {
@@ -18,7 +19,9 @@ fun interface EmojiPickerPresenter : Presenter<EmojiPickerState> {
         /**
          * @param getRecentEmojis how the picker sources its recent tab; pass [io.element.android.libraries.emoji.api.recentemojis.EmptyGetRecentEmojis]
          * for a picker that should have no recent tab at all.
+         * @param getCustomEmojiPacks the packs of custom emoji to offer after the recent tab, each as its own category; pass
+         * [io.element.android.libraries.emoji.api.custom.EmptyGetCustomEmojiPacks] for a picker with the standard emojis only.
          */
-        fun create(getRecentEmojis: GetRecentEmojis): EmojiPickerPresenter
+        fun create(getRecentEmojis: GetRecentEmojis, getCustomEmojiPacks: GetCustomEmojiPacks): EmojiPickerPresenter
     }
 }

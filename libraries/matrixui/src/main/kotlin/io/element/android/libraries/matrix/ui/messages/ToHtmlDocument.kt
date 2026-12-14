@@ -15,6 +15,8 @@ import io.element.android.libraries.matrix.api.timeline.item.event.MessageFormat
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Document.OutputSettings
+import org.jsoup.nodes.Element
+import org.jsoup.nodes.TextNode
 import org.jsoup.safety.Safelist
 
 /**
@@ -45,8 +47,34 @@ fun FormattedBody.toHtmlDocument(
             // Prepend `@` to mentions
             fixMentions(dom, permalinkParser)
 
-            dom.takeIf { it.text().isNotBlank() }
+            dom.takeIf { it.text().isNotBlank() || it.hasEmoticons() }
         }
+}
+
+/**
+ * The CSS selector of the custom emoticons (MSC2545 image packs) in a formatted body: `<img data-mx-emoticon src="mxc://...">`.
+ */
+const val EMOTICON_SELECTOR = "img[data-mx-emoticon][src^=mxc://]"
+
+/**
+ * Whether the [Document] contains custom emoticons, see [EMOTICON_SELECTOR].
+ */
+fun Document.hasEmoticons(): Boolean = selectFirst(EMOTICON_SELECTOR) != null
+
+/**
+ * Returns the text to show in place of a custom emoticon or an inline image where it can't be drawn: its `alt` text, else its `title`.
+ */
+fun Element.imageFallbackText(): String = attr("alt").ifBlank { attr("title") }
+
+/**
+ * Returns this [Document], or a copy of it where images are replaced with their alt text if it has any.
+ * To be used where images can't be drawn, like when converting the HTML to spans.
+ */
+fun Document.withImagesAsText(): Document {
+    if (selectFirst("img") == null) return this
+    return clone().apply {
+        select("img").forEach { it.replaceWith(TextNode(it.imageFallbackText())) }
+    }
 }
 
 private fun fixMentions(
@@ -94,8 +122,13 @@ private object HtmlToDomCleaner {
             "h5",
             "h6",
             // Add custom `mx-reply` tag, even if it's just to remove its contents from the plain text version of the message
-            "mx-reply"
+            "mx-reply",
+            // Custom emoticons (MSC2545 image packs), see EMOTICON_SELECTOR
+            "img",
         )
+        .addAttributes("img", "src", "alt", "title", "height", "width", "data-mx-emoticon")
+        // Only allow images from the media repository: other images would leak the user's IP address to their server
+        .addProtocols("img", "src", "mxc")
         .addAttributes("a", "href", "data-mention-type", "contenteditable")
         .addAttributes("ol", "start")
 }
